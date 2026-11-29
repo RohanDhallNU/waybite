@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Waybite</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<style>
+  :root {
+    --ink: #fdfaf3;
+    --ink-soft: #d9d4ca;
+    --muted: #a7a3b3;
+    --amber: #f2a541;
+    --amber-hover: #f6b864;
+    --glass: rgba(16, 18, 32, 0.58);
+    --glass-line: rgba(253, 250, 243, 0.16);
+    --field: rgba(255, 255, 255, 0.06);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: "Overpass", system-ui, sans-serif; color: var(--ink); background: #0c0d16; }
+
+  .hero { position: relative; height: 100vh; height: 100svh; min-height: 640px; overflow: hidden; }
+
+  /* Layer 1: the road video, dimmed */
+  .hero video {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+    filter: brightness(0.55) saturate(1.1);
+    opacity: 0; transition: opacity 1.4s ease;
+  }
+  .hero video.ready { opacity: 1; }
+
+  /* Layer 2: dark edges and a warm glow behind the card */
+  .mood {
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(42% 46% at 50% 52%, rgba(242, 165, 65, 0.18), transparent 70%),
+      radial-gradient(120% 90% at 50% 50%, transparent 40%, rgba(8, 9, 18, 0.85) 100%);
+  }
+
+  /* Layer 3: the 3D tiles */
+  #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* Layer 4: the interface */
+  .nav {
+    position: absolute; z-index: 5; top: 0; left: 0; right: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: calc(22px + env(safe-area-inset-top, 0px)) 32px 0;
+  }
+  .logo { font-weight: 800; font-size: 22px; color: var(--ink); text-decoration: none; }
+  .links { display: flex; gap: 30px; }
+  .links a { color: var(--ink-soft); text-decoration: none; font-size: 15px; font-weight: 600; }
+  .links a:hover { color: var(--ink); }
+  .signin {
+    color: var(--ink); text-decoration: none; font-weight: 600; font-size: 15px;
+    padding: 9px 18px; border-radius: 999px; border: 1px solid var(--glass-line); background: rgba(255,255,255,0.05);
+  }
+
+  .card {
+    position: absolute; z-index: 4; left: 50%; top: 52%; transform: translate(-50%, -50%);
+    width: min(440px, calc(100% - 32px));
+    padding: 34px 28px 28px;
+    background: var(--glass);
+    border: 1px solid var(--glass-line);
+    border-radius: 26px;
+    backdrop-filter: blur(16px) saturate(1.2);
+    -webkit-backdrop-filter: blur(16px) saturate(1.2);
+    box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.7);
+  }
+  .card h1 {
+    margin: 0 0 10px; text-align: center;
+    font-weight: 800; font-size: clamp(34px, 4.4vw, 46px); line-height: 1; letter-spacing: -0.025em;
+  }
+  .card .sub { margin: 0 0 26px; text-align: center; color: var(--muted); font-size: 16px; line-height: 1.5; }
+  .field { background: var(--field); border: 1px solid var(--glass-line); border-radius: 16px; padding: 12px 16px; }
+  .field label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  .field input {
+    width: 100%; border: 0; background: transparent; color: var(--ink);
+    font: 800 22px "Overpass", sans-serif; padding: 0; outline: none;
+  }
+  .field input::placeholder { color: rgba(253, 250, 243, 0.4); }
+  .field:focus-within { border-color: var(--amber); }
+  .swap {
+    display: grid; place-items: center; width: 38px; height: 38px; margin: -10px auto; position: relative; z-index: 1;
+    border-radius: 50%; border: 1px solid var(--glass-line); background: #1c1e30; color: var(--ink); cursor: pointer;
+  }
+  .swap:focus-visible, .go:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+  .go {
+    width: 100%; margin-top: 20px; padding: 16px; border: 0; border-radius: 999px; cursor: pointer;
+    font: 800 17px "Overpass", sans-serif; color: #2a1a02; background: var(--amber);
+  }
+  .go:hover { background: var(--amber-hover); }
+
+  .tip {
+    position: absolute; z-index: 6; pointer-events: none; opacity: 0; transition: opacity 0.2s ease;
+    padding: 8px 12px; border-radius: 10px; background: rgba(16, 18, 32, 0.85); border: 1px solid var(--glass-line);
+    font-size: 14px; white-space: nowrap; transform: translate(-50%, -130%);
+  }
+  .tip b { font-weight: 800; }
+  .tip span { color: var(--muted); margin-left: 6px; }
+
+  @media (max-width: 720px) {
+    .links { display: none; }
+    .nav { padding-left: 20px; padding-right: 20px; }
+    .card { padding: 26px 20px 22px; }
+  }
+</style>
+</head>
+<body>
+
+<section class="hero" aria-label="Waybite">
+  <video id="drive" muted playsinline loop preload="auto" aria-hidden="true"></video>
+  <div class="mood"></div>
+  <canvas id="scene" aria-hidden="true"></canvas>
+
+  <nav class="nav">
+    <a class="logo" href="/">Waybite</a>
+    <div class="links">
+      <a href="#">Explore</a>
+      <a href="#">How it works</a>
+      <a href="#">Saved trips</a>
+    </div>
+    <a class="signin" href="#">Sign in</a>
+  </nav>
+
+  <form class="card" id="search">
+    <h1>Pull over for the good stuff</h1>
+    <p class="sub">Hidden gems and local food along any route, anywhere in the world.</p>
+    <div class="field">
+      <label for="from">Starting from</label>
+      <input id="from" autocomplete="off" placeholder="Leh">
+    </div>
+    <button class="swap" type="button" id="swap" aria-label="Swap start and destination">⇅</button>
+    <div class="field">
+      <label for="to">Heading to</label>
+      <input id="to" autocomplete="off" placeholder="Tso Moriri">
+    </div>
+    <button class="go" type="submit">Find stops</button>
+  </form>
+
+  <div class="tip" id="tip"></div>
+</section>
+
+<script type="module">
+import * as THREE from "three";
+
+/* ---------- 1. Places and photos ---------- */
+const IMG = "assets/hero/";
+const PLACES = [
+  ["Tso Moriri", "Ladakh, India", "tsomoriri"],
+  ["Hyderabadi biryani", "Hyderabad, India", "biryani"],
+  ["Valle de Cocora", "Colombia", "cocora"],
+  ["Múlafossur", "Faroe Islands", "faroe"],
+  ["Khachapuri", "Georgia", "khachapuri"],
+  ["Zhangye Danxia", "China", "danxia"],
+  ["Sela Pass", "Arunachal, India", "sela"],
+  ["Momos", "Himalayas", "momos"],
+  ["Rakotzbrücke", "Germany", "rakotz"],
+  ["Lençóis Maranhenses", "Brazil", "lencois"],
+  ["Arepas", "Colombia", "arepas"],
+  ["Soča River", "Slovenia", "soca"],
+  ["Reine", "Lofoten, Norway", "lofoten"],
+  ["Huacachina", "Peru", "huacachina"]
+].map(([name, where, img]) => ({ name, where, img }));
+
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- 2. Background video ---------- */
+const video = document.getElementById("drive");
+const conn = navigator.connection || {};
+if (!conn.saveData && !/(^|-)2g$/.test(conn.effectiveType || "")) {
+  video.src = IMG + "drive.mp4";
+  video.addEventListener("canplay", () => {
+    video.classList.add("ready");
+    if (!reduceMotion) video.play().catch(() => {});
+  }, { once: true });
+}
+
+/* ---------- 3. The 3D scene (transparent, so the video shows through) ---------- */
+const canvas = document.getElementById("scene");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+camera.position.set(0, 0, 16);
+
+/* Lights that match the video: warm sun from the left, cool sky from the right */
+scene.add(new THREE.AmbientLight("#ffffff", 0.55));
+const key = new THREE.DirectionalLight("#ffd2a0", 1.8);
+key.position.set(-6, 5, 8);
+scene.add(key);
+const rimWarm = new THREE.PointLight("#ff9a4a", 4, 0, 0);
+rimWarm.position.set(-9, 2, -4);
+scene.add(rimWarm);
+const rimCool = new THREE.PointLight("#7aa2ff", 3, 0, 0);
+rimCool.position.set(9, -1, -4);
+scene.add(rimCool);
+
+/* ---------- 4. One photo tile: a thick, glossy card with rounded corners ---------- */
+function roundedRect(w, h, r) {
+  const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
+  s.moveTo(x + r, y);
+  s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+  return s;
+}
+
+const TILE_W = 1.9, TILE_H = 1.3, DEPTH = 0.07;
+const bodyGeo = new THREE.ExtrudeGeometry(roundedRect(TILE_W, TILE_H, 0.14), {
+  depth: DEPTH, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 4, curveSegments: 10
+});
+bodyGeo.translate(0, 0, -DEPTH / 2);
+
+/* The photo surface, slightly inset from the edge, with the photo stretched to fit */
+const faceGeo = new THREE.ShapeGeometry(roundedRect(TILE_W - 0.1, TILE_H - 0.1, 0.1), 10);
+{
+  const pos = faceGeo.attributes.position, uv = faceGeo.attributes.uv;
+  for (let i = 0; i < pos.count; i++) {
+    uv.setXY(i, pos.getX(i) / (TILE_W - 0.1) + 0.5, pos.getY(i) / (TILE_H - 0.1) + 0.5);
+  }
+}
+const FACE_Z = DEPTH / 2 + 0.035;
+
+const bodyMat = new THREE.MeshPhysicalMaterial({
+  color: "#f2ebdf", roughness: 0.28, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.15
+});
+
+const loader = new THREE.TextureLoader();
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+const tileAspect = (TILE_W - 0.1) / (TILE_H - 0.1);
+
+function photo(name) {
+  const tex = loader.load(IMG + name + ".jpeg", t => {
+    const a = t.image.width / t.image.height;
+    if (a > tileAspect) { t.repeat.set(tileAspect / a, 1); t.offset.set((1 - t.repeat.x) / 2, 0); }
+    else { t.repeat.set(1, a / tileAspect); t.offset.set(0, (1 - t.repeat.y) / 2); }
+  });
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+const ring = new THREE.Group();
+scene.add(ring);
+const tiles = [];
+const faces = [];
+
+PLACES.forEach((place, i) => {
+  const holder = new THREE.Group();      // points the tile at the camera
+  const tile = new THREE.Group();        // adds the gentle tumble
+  const mat = new THREE.MeshStandardMaterial({ map: photo(place.img), roughness: 0.45 });
+
+  tile.add(new THREE.Mesh(bodyGeo, bodyMat));
+  const front = new THREE.Mesh(faceGeo, mat);
+  front.position.z = FACE_Z;
+  const back = new THREE.Mesh(faceGeo, mat);
+  back.position.z = -FACE_Z;
+  back.rotation.y = Math.PI;
+  tile.add(front, back);
+
+  holder.add(tile);
+  ring.add(holder);
+  front.userData.index = i;
+  faces.push(front);
+  tiles.push({ holder, tile, place, angle: (i / PLACES.length) * Math.PI * 2, seed: i * 1.7, hover: 0 });
+});
+
+/* ---------- 5. Size the orbit to the screen and the card ---------- */
+const card = document.getElementById("search");
+let RX = 6, RY = 4, SCALE = 1;
+
+function layout() {
+  const W = innerWidth, H = innerHeight;
+  renderer.setSize(W, H, false);
+  camera.aspect = W / H;
+  camera.updateProjectionMatrix();
+
+  const visH = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z;
+  const visW = visH * camera.aspect;
+  const cardW = (card.offsetWidth / W) * visW;
+  const cardH = (card.offsetHeight / H) * visH;
+  const mobile = W < 720;
+
+  SCALE = mobile ? 0.7 : 1;
+  RX = mobile ? visW * 0.42 : Math.min(Math.max(cardW / 2 + 1.9, visW * 0.3), visW * 0.42);
+  RY = mobile ? Math.max(cardH / 2 + 0.9, visH * 0.38) : Math.min(cardH / 2 + 1.2, visH * 0.4);
+}
+addEventListener("resize", layout);
+layout();
+
+/* ---------- 6. Mouse: slight tilt of the whole ring, plus hover on tiles ---------- */
+const mouse = new THREE.Vector2(9, 9);
+const tilt = { x: 0, y: 0 };
+const tip = document.getElementById("tip");
+const ray = new THREE.Raycaster();
+let hovered = -1;
+let overUI = false;
+
+addEventListener("pointermove", e => {
+  mouse.x = (e.clientX / innerWidth) * 2 - 1;
+  mouse.y = -(e.clientY / innerHeight) * 2 + 1;
+  overUI = !!e.target.closest(".card, .nav");
+  tip.style.left = e.clientX + "px";
+  tip.style.top = e.clientY + "px";
+});
+addEventListener("pointerleave", () => mouse.set(9, 9));
+
+/* ---------- 7. Animation ---------- */
+const clock = new THREE.Clock();
+let spin = 0;
+
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  // The ring slows right down while you look at a tile
+  if (!reduceMotion) spin += dt * (hovered >= 0 ? 0.015 : 0.07);
+
+  // Gentle tilt toward the mouse
+  const mx = Math.abs(mouse.x) > 1 ? 0 : mouse.x, my = Math.abs(mouse.y) > 1 ? 0 : mouse.y;
+  tilt.x += (my * 0.12 - tilt.x) * 0.04;
+  tilt.y += (mx * 0.18 - tilt.y) * 0.04;
+  ring.rotation.set(tilt.x, tilt.y, 0);
+
+  tiles.forEach((p, i) => {
+    const a = p.angle + spin;
+    // Tiles at the top sit further back, tiles at the bottom come closer
+    p.holder.position.set(Math.cos(a) * RX, Math.sin(a) * RY, -Math.sin(a) * 2.6 + Math.sin(t * 0.4 + p.seed) * 0.25);
+    p.holder.lookAt(camera.position);
+
+    p.hover += ((hovered === i ? 1 : 0) - p.hover) * 0.12;
+    const wob = reduceMotion ? 0 : 1 - p.hover;
+    p.tile.rotation.set(
+      Math.cos(t * 0.5 + p.seed) * 0.28 * wob,
+      Math.sin(t * 0.6 + p.seed) * 0.5 * wob,
+      Math.sin(t * 0.3 + p.seed) * 0.06 * wob
+    );
+    p.tile.scale.setScalar(SCALE * (1 + p.hover * 0.18));
+  });
+
+  // Which tile is under the mouse?
+  ray.setFromCamera(mouse, camera);
+  const hit = overUI ? null : ray.intersectObjects(faces, false)[0];
+  const next = hit ? hit.object.userData.index : -1;
+  if (next !== hovered) {
+    hovered = next;
+    if (hovered >= 0) {
+      const p = PLACES[hovered];
+      tip.innerHTML = `<b>${p.name}</b><span>${p.where}</span>`;
+      tip.style.opacity = 1;
+      canvas.style.cursor = "pointer";
+    } else {
+      tip.style.opacity = 0;
+      canvas.style.cursor = "";
+    }
+  }
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+frame();
+
+/* ---------- 8. Search card ---------- */
+const TRIPS = [["Leh", "Tso Moriri"], ["Hyderabad", "Hampi"], ["Lisbon", "Porto"], ["Bergen", "Lofoten"], ["Medellín", "Salento"]];
+const from = document.getElementById("from"), to = document.getElementById("to");
+let trip = 0;
+setInterval(() => {
+  if (document.activeElement === from || document.activeElement === to) return;
+  trip = (trip + 1) % TRIPS.length;
+  [from.placeholder, to.placeholder] = TRIPS[trip];
+}, 3500);
+document.getElementById("swap").addEventListener("click", () => {
+  [from.value, to.value] = [to.value, from.value];
+  [from.placeholder, to.placeholder] = [to.placeholder, from.placeholder];
+});
+card.addEventListener("submit", e => e.preventDefault());
+</script>
+</body>
+</html>
