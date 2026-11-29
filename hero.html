@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Waybite</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg viewBox='0 0 32 40' xmlns='http://www.w3.org/2000/svg'><path d='M16 1C8.3 1 2 7.3 2 15c0 10.2 14 24 14 24s14-13.8 14-24C30 7.3 23.7 1 16 1z' fill='%23f2a541'/><circle cx='16' cy='15' r='9.5' fill='%23fbf3e2'/><path d='M9.5 21.5c4-2.6 2.4-6.2 6-8.2 2.6-1.4 4.6-1.6 6.6-4.3' fill='none' stroke='%233b2414' stroke-width='2.6' stroke-linecap='round'/><path d='M9.5 21.5c4-2.6 2.4-6.2 6-8.2 2.6-1.4 4.6-1.6 6.6-4.3' fill='none' stroke='%23fbf3e2' stroke-width='0.8' stroke-dasharray='1.6 1.6' stroke-linecap='round'/><circle cx='22.4' cy='8.8' r='2.2' fill='%23a8361e'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #fdfaf3;
+    --muted: #b7b1c2;
+    --amber: #f2a541;
+    --amber-hover: #f6b864;
+    --route: #a8361e;
+    --paper-back: #dccaa0;
+    --glass: rgba(26, 22, 30, 0.84);
+    --line: rgba(253, 250, 243, 0.16);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #121118; color: var(--ink); font-family: "Overpass", system-ui, sans-serif; }
+  .hero { position: relative; height: 100vh; height: 100svh; overflow: hidden; }
+
+  /* ---------- Layer 1: two copies of the road video that crossfade, so the loop is invisible ---------- */
+  .hero video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 1.4s linear; }
+  .hero video.hidden { opacity: 0; }
+  .dim { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+         background: radial-gradient(90% 80% at 50% 50%, rgba(14, 11, 16, 0.55), rgba(10, 8, 12, 0.88)); }
+
+  /* ---------- Layer 2: opening headline ---------- */
+  .intro { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; z-index: 2; }
+  .intro h1 { margin: 0 0 14px; font-weight: 800; font-size: clamp(42px, 7vw, 88px); line-height: 0.98; letter-spacing: -0.025em; text-shadow: 0 2px 30px rgba(0,0,0,0.45); }
+  .intro p { margin: 0; font-size: clamp(16px, 1.6vw, 19px); color: #ece5d8; text-shadow: 0 1px 14px rgba(0,0,0,0.55); }
+  .hint { position: absolute; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 2;
+          display: flex; flex-direction: column; align-items: center; gap: 10px; background: none; border: 0; cursor: pointer;
+          color: #ece5d8; font: 600 14px "Overpass", sans-serif; letter-spacing: 0.04em; }
+  .hint i { width: 22px; height: 34px; border: 2px solid currentColor; border-radius: 12px; position: relative; }
+  .hint i::after { content: ""; position: absolute; left: 50%; top: 6px; width: 4px; height: 7px; margin-left: -2px; border-radius: 2px; background: currentColor; animation: wheel 1.6s ease-in-out infinite; }
+  @keyframes wheel { 0% { transform: translateY(0); opacity: 1; } 80% { transform: translateY(10px); opacity: 0; } 100% { opacity: 0; } }
+  .hint:focus-visible { outline: 2px solid var(--amber); outline-offset: 6px; border-radius: 8px; }
+
+  .nav { position: absolute; z-index: 10; top: 0; left: 0; right: 0; padding: calc(22px + env(safe-area-inset-top, 0px)) 32px 0; pointer-events: none; }
+  .logo { pointer-events: auto; color: var(--ink); text-decoration: none; font-weight: 800; font-size: 22px; text-shadow: 0 1px 12px rgba(0,0,0,0.4);
+          display: inline-flex; align-items: center; gap: 10px; }
+  .mark { display: block; width: 24px; height: 30px; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.35)); }
+  .mark svg { display: block; width: 100%; height: 100%; }
+
+  /* ---------- Layer 3: the folding map ---------- */
+  .stage3d { position: absolute; inset: 0; perspective: 1500px; perspective-origin: 50% 35%; pointer-events: none; z-index: 3; }
+  .mapwrap { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; will-change: transform; }
+  .tablesh { position: absolute; transform: translateZ(-3px);
+             background: radial-gradient(closest-side, rgba(0,0,0,0.55), rgba(0,0,0,0)); }
+  .col, .hinge, .panel { position: absolute; transform-style: preserve-3d; }
+  .face { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
+  .face.front { background-repeat: no-repeat; box-shadow: inset 0 0 0 0.5px rgba(80, 50, 20, 0.25); }
+  .face.back { background-color: var(--paper-back); background-repeat: no-repeat; box-shadow: inset 0 0 30px rgba(110, 70, 30, 0.3); }
+  .face.back span { position: absolute; inset: 0; display: grid; place-content: center; text-align: center;
+                    font: italic 16px "IM Fell English", serif; color: rgba(90, 60, 30, 0.6); }
+  .face::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+                 background: linear-gradient(var(--sd, 180deg), rgba(40, 24, 10, 0.6), rgba(40, 24, 10, 0.05)); opacity: var(--sh, 0); }
+
+  /* ---------- Layer 4: route, stops and taped photos ---------- */
+  .overlay { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+  .overlay svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .route { fill: none; stroke: var(--route); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+  .route-shadow { fill: none; stroke: rgba(60, 30, 10, 0.25); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+  .stop { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
+          background: var(--route); border: 2.5px solid #f3e6c6; box-shadow: 0 1px 3px rgba(40,20,5,0.4); transform: scale(0); }
+  .ab { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; transform: scale(0);
+        background: #3b2414; border: 2.5px solid #f3e6c6; color: #f3e6c6; display: grid; place-items: center;
+        font: italic 15px "IM Fell English", serif; box-shadow: 0 2px 5px rgba(40,20,5,0.4); }
+
+  .print { position: absolute; padding: 5px 5px 7px; background: #f6efdf; opacity: 0;
+           box-shadow: 0 1px 1px rgba(60,35,10,0.25), 0 8px 16px -8px rgba(40,20,5,0.6); }
+  .print img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; filter: sepia(0.18) saturate(0.95); }
+  .print b { display: block; margin-top: 5px; font: italic 13px/1.1 "IM Fell English", serif; color: #3b2a1a; }
+  .print { transition: translate 0.25s ease, scale 0.25s ease, box-shadow 0.25s ease; cursor: default; }
+  .print:hover, .print:focus-visible { translate: 0 -6px; scale: 1.07; z-index: 3; outline: none;
+                                       box-shadow: 0 1px 1px rgba(60,35,10,0.25), 0 18px 28px -10px rgba(20,10,0,0.7); }
+  .where { position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%) translateY(-4px);
+           white-space: nowrap; padding: 5px 10px; border-radius: 999px; background: rgba(24, 20, 28, 0.92);
+           color: #fbf3e2; font: 600 12px "Overpass", sans-serif; opacity: 0; transition: opacity 0.2s ease, transform 0.2s ease; pointer-events: none; }
+  .print:hover .where, .print:focus-visible .where { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .print::before { content: ""; position: absolute; left: 50%; top: -9px; width: 52px; height: 18px; margin-left: -26px;
+                   background: rgba(236, 226, 196, 0.72); box-shadow: 0 1px 2px rgba(60,40,20,0.2); transform: rotate(-3deg); }
+
+  .thumb { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; overflow: hidden;
+           border: 2.5px solid #f3e6c6; box-shadow: 0 3px 8px rgba(0,0,0,0.35); transform: scale(0); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb { padding: 0; cursor: pointer; }
+  .thumb:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  .taplabel { position: absolute; transform: translate(-50%, -100%) translateY(6px); opacity: 0; pointer-events: none;
+              padding: 7px 12px; border-radius: 12px; background: rgba(24, 20, 28, 0.94); color: #fbf3e2; text-align: center;
+              transition: opacity 0.2s ease, transform 0.2s ease; white-space: nowrap; z-index: 7; }
+  .taplabel.on { opacity: 1; transform: translate(-50%, -100%); }
+  .taplabel b { display: block; font: 800 13px "Overpass", sans-serif; }
+  .taplabel span { display: block; font: 600 11px "Overpass", sans-serif; color: #cfc6b4; }
+
+  /* ---------- Layer 5: the search card ---------- */
+  .card { position: absolute; z-index: 6; left: 50%; top: 50%; width: min(350px, calc(100% - 40px));
+          padding: 24px 22px 22px; border-radius: 20px; background: var(--glass); border: 1px solid var(--line);
+          box-shadow: 0 30px 70px -25px rgba(0,0,0,0.75); opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(0.94); }
+  .card.on { pointer-events: auto; }
+  .card h2 { margin: 0 0 6px; font-weight: 800; font-size: 27px; line-height: 1.05; letter-spacing: -0.02em; }
+  .card p { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .field { background: rgba(255,255,255,0.06); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin-bottom: 10px; }
+  .field:focus-within { border-color: var(--amber); }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+  .field input { width: 100%; border: 0; outline: none; background: transparent; color: var(--ink); font: 800 19px "Overpass", sans-serif; padding: 0; }
+  .field input::placeholder { color: rgba(253,250,243,0.4); }
+  .go { width: 100%; margin-top: 6px; padding: 14px; border: 0; border-radius: 999px; cursor: pointer; font: 800 16px "Overpass", sans-serif; color: #2a1a02; background: var(--amber); }
+  .go:hover { background: var(--amber-hover); }
+  .go:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+  @media (max-width: 760px) {
+    .stage3d { perspective: 1000px; }
+    .intro h1 { font-size: clamp(38px, 11vw, 56px); }
+    .intro p { font-size: 15px; max-width: 30ch; margin: 0 auto; }
+    .mark { width: 22px; height: 28px; }
+    .nav { padding-left: 18px; padding-right: 18px; }
+    .logo { font-size: 20px; }
+    .card { top: auto; left: 14px; right: 14px; width: auto; bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+            padding: 18px 16px 16px; border-radius: 18px; transform: none; }
+    .card h2 { font-size: 22px; margin-bottom: 12px; }
+    .card p { display: none; }
+    .field { padding: 8px 12px; margin-bottom: 8px; }
+    .field input { font-size: 17px; }
+    .go { padding: 12px; }
+    .thumb { width: 34px; height: 34px; margin: -17px 0 0 -17px; }
+  }
+</style>
+</head>
+<body>
+
+<section class="hero">
+  <video id="vidA" src="assets/hero/drive.mp4" muted playsinline autoplay preload="auto" aria-hidden="true"></video>
+  <video id="vidB" class="hidden" src="assets/hero/drive.mp4" muted playsinline preload="auto" aria-hidden="true"></video>
+  <div class="dim" id="dim"></div>
+
+  <nav class="nav"><a class="logo" href="/" aria-label="Waybite home"><span class="mark" aria-hidden="true"><svg viewBox="0 0 32 40" xmlns="http://www.w3.org/2000/svg"><path d="M16 1C8.3 1 2 7.3 2 15c0 10.2 14 24 14 24s14-13.8 14-24C30 7.3 23.7 1 16 1z" fill="#f2a541"/><circle cx="16" cy="15" r="9.5" fill="#fbf3e2"/><path d="M9.5 21.5c4-2.6 2.4-6.2 6-8.2 2.6-1.4 4.6-1.6 6.6-4.3" fill="none" stroke="#3b2414" stroke-width="2.6" stroke-linecap="round"/><path d="M9.5 21.5c4-2.6 2.4-6.2 6-8.2 2.6-1.4 4.6-1.6 6.6-4.3" fill="none" stroke="#fbf3e2" stroke-width="0.8" stroke-dasharray="1.6 1.6" stroke-linecap="round"/><circle cx="22.4" cy="8.8" r="2.2" fill="#a8361e"/></svg></span>Waybite</a></nav>
+
+  <div class="intro" id="intro">
+    <h1>Pull over for<br>the good stuff</h1>
+    <p>Hidden gems and local food along any route, anywhere in the world.</p>
+  </div>
+  <button class="hint" id="hint" type="button"><i aria-hidden="true"></i><span id="hintText">Scroll to plan a trip</span></button>
+
+  <div class="stage3d"><div class="mapwrap" id="mapwrap"></div></div>
+  <div class="overlay" id="overlay"></div>
+
+  <form class="card" id="card">
+    <h2>Where are you headed?</h2>
+    <p>Pick a start and a finish. We’ll find what’s worth stopping for in between.</p>
+    <div class="field"><label for="from">Starting from</label><input id="from" autocomplete="off" placeholder="Leh"></div>
+    <div class="field"><label for="to">Heading to</label><input id="to" autocomplete="off" placeholder="Tso Moriri"></div>
+    <button class="go" type="submit">Find stops</button>
+  </form>
+</section>
+
+<script>
+/* ================= 1. Places ================= */
+const IMG = "assets/hero/";
+const PLACES = [
+  ["Tso Moriri", "tsomoriri", "Ladakh, India"],
+  ["Momos", "momos", "Tibet and the Himalayas"],
+  ["Valle de Cocora", "cocora", "Quindío, Colombia"],
+  ["Múlafossur", "faroe", "Vágar, Faroe Islands"],
+  ["Hyderabadi biryani", "biryani", "Hyderabad, India"],
+  ["Zhangye Danxia", "danxia", "Gansu, China"],
+  ["Khachapuri", "khachapuri", "Georgia"],
+  ["Reine, Lofoten", "lofoten", "Lofoten Islands, Norway"],
+  ["Soča River", "soca", "Julian Alps, Slovenia"],
+  ["Huacachina", "huacachina", "Ica, Peru"]
+].map(([name, img, where]) => ({ name, img, where }));
+
+// The route loops around the edges of the map so the card in the middle never covers it
+const ROUTE_PTS = [[0.08,0.84],[0.14,0.62],[0.11,0.40],[0.19,0.19],[0.34,0.12],[0.50,0.17],[0.66,0.11],[0.81,0.18],[0.89,0.39],[0.86,0.62],[0.92,0.84]];
+
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (matchMedia("(pointer: coarse)").matches) document.getElementById("hintText").textContent = "Swipe up to plan a trip";
+const $ = id => document.getElementById(id);
+const dim = $("dim"), intro = $("intro"), hint = $("hint"), wrap = $("mapwrap"), overlay = $("overlay"), card = $("card");
+
+/* ================= 2. Seamless video loop: two copies crossfade before the end ================= */
+const vids = [$("vidA"), $("vidB")];
+let active = 0;
+const FADE = 1.4;
+vids[0].play().catch(() => {});
+vids.forEach((v, i) => v.addEventListener("timeupdate", () => {
+  if (i !== active || !v.duration) return;
+  if (v.currentTime > v.duration - FADE - 0.1) {
+    const next = vids[1 - i];
+    next.currentTime = 0;
+    next.play().catch(() => {});
+    next.classList.remove("hidden");
+    v.classList.add("hidden");
+    active = 1 - i;
+    setTimeout(() => { v.pause(); }, FADE * 1000 + 100);
+  }
+}));
+
+/* ================= 3. Draw the vintage map ================= */
+function drawMap(W, H, cols) {
+  const k = Math.min(devicePixelRatio || 1, innerWidth < 760 ? 1.5 : 2);
+  const c = document.createElement("canvas");
+  c.width = Math.round(W * k); c.height = Math.round(H * k);
+  const g = c.getContext("2d");
+  g.scale(k, k);
+  let seed = 23;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const S = Math.max(W, H);
+  const INK = a => `rgba(66, 40, 18, ${a})`;
+  const PAPER = "rgba(238, 222, 186, 1)";
+  const FONT = (px, italic = true) => `${italic ? "italic " : ""}${px}px "IM Fell English", serif`;
+
+  /* ---- Parchment ---- */
+  const base = g.createRadialGradient(W / 2, H / 2, S * 0.1, W / 2, H / 2, S * 0.75);
+  base.addColorStop(0, "#efdfb9"); base.addColorStop(0.6, "#e0c590"); base.addColorStop(1, "#bb945a");
+  g.fillStyle = base; g.fillRect(0, 0, W, H);
+
+  /* ---- Helpers ---- */
+  const wobble = (u, ph) => Math.sin(u * 17 + ph) * 0.5 + Math.sin(u * 41 + ph * 2) * 0.3 + Math.sin(u * 89 + ph * 3) * 0.2;
+  function coastLine(p0, ctrl, p1, amp, ph) {
+    const pts = [];
+    for (let i = 0; i <= 160; i++) {
+      const u = i / 160, v = 1 - u;
+      const x = v * v * p0[0] + 2 * v * u * ctrl[0] + u * u * p1[0];
+      const y = v * v * p0[1] + 2 * v * u * ctrl[1] + u * u * p1[1];
+      const dx = 2 * v * (ctrl[0] - p0[0]) + 2 * u * (p1[0] - ctrl[0]);
+      const dy = 2 * v * (ctrl[1] - p0[1]) + 2 * u * (p1[1] - ctrl[1]);
+      const n = Math.hypot(dx, dy) || 1, off = wobble(u, ph) * amp;
+      pts.push([x - dy / n * off, y + dx / n * off]);
+    }
+    return pts;
+  }
+  function loop(cx, cy, rx, ry, ph) {
+    const pts = [];
+    for (let i = 0; i <= 90; i++) {
+      const a = (i / 90) * Math.PI * 2, r = 1 + 0.22 * wobble(i / 90, ph);
+      pts.push([cx + Math.cos(a) * rx * r, cy + Math.sin(a) * ry * r]);
+    }
+    return pts;
+  }
+  const toPath = (pts, close) => { const p = new Path2D(); pts.forEach(([x, y], i) => i ? p.lineTo(x, y) : p.moveTo(x, y)); if (close) p.closePath(); return p; };
+
+  // Layered ripple outlines along a shore (drawn on a scratch canvas, then clipped to the water)
+  function ripples(path, clipPath, rule) {
+    const t = document.createElement("canvas"); t.width = c.width; t.height = c.height;
+    const tg = t.getContext("2d"); tg.scale(k, k); tg.lineJoin = "round";
+    for (let r = 5; r >= 1; r--) {
+      const w = r * 7;
+      tg.globalCompositeOperation = "source-over"; tg.strokeStyle = INK(0.5 - r * 0.07); tg.lineWidth = w + 1.3; tg.stroke(path);
+      tg.globalCompositeOperation = "destination-out"; tg.lineWidth = w; tg.stroke(path);
+    }
+    g.save(); g.clip(clipPath, rule || "nonzero"); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(t, 0, 0); g.restore();
+  }
+
+  /* ---- Seas and coastlines ---- */
+  const coastA = coastLine([W * 0.47, -12], [W * 0.24, H * 0.36], [-12, H * 0.68], S * 0.022, 1.3);
+  const coastB = coastLine([W * 0.76, -12], [W * 0.86, H * 0.22], [W + 12, H * 0.44], S * 0.018, 4.1);
+  const seaA = toPath([...coastA, [-12, -12]], true);
+  const seaB = toPath([...coastB, [W + 12, -12]], true);
+  const seaAll = new Path2D(); seaAll.addPath(seaA); seaAll.addPath(seaB);
+  const islands = [loop(W * 0.1, H * 0.2, S * 0.04, S * 0.026, 2.2), loop(W * 0.25, H * 0.09, S * 0.026, S * 0.016, 5.4), loop(W * 0.93, H * 0.12, S * 0.03, S * 0.02, 3.3)];
+  const islandPath = new Path2D(); islands.forEach(pts => islandPath.addPath(toPath(pts, true)));
+  const lakePaths = [];
+  const isSea = (x, y) => (g.isPointInPath(seaAll, x * k, y * k) && !g.isPointInPath(islandPath, x * k, y * k))
+                         || lakePaths.some(p => g.isPointInPath(p, x * k, y * k));
+  // Rule for "water only": inside a sea, outside the islands
+  const waterClip = new Path2D(); waterClip.addPath(seaAll); waterClip.addPath(islandPath);
+
+  // Sea tint, then ripples
+  g.save(); g.clip(seaAll); g.fillStyle = "rgba(150, 120, 70, 0.10)"; g.fillRect(0, 0, W, H); g.restore();
+  ripples(toPath(coastA), seaA); ripples(toPath(coastB), seaB);
+  islands.forEach(pts => ripples(toPath(pts, true), waterClip, "evenodd"));
+  g.strokeStyle = INK(0.85); g.lineWidth = 1.6; g.lineJoin = "round";
+  [coastA, coastB].forEach(pts => g.stroke(toPath(pts)));
+  islands.forEach(pts => { g.fillStyle = "rgba(242, 228, 194, 0.6)"; g.fill(toPath(pts, true)); g.stroke(toPath(pts, true)); });
+
+  // Little wave marks out at sea
+  g.strokeStyle = INK(0.45); g.lineWidth = 0.9;
+  for (let i = 0; i < 220; i++) {
+    const x = rnd() * W, y = rnd() * H;
+    if (!isSea(x, y)) continue;
+    g.beginPath(); g.moveTo(x - 5, y); g.quadraticCurveTo(x - 2.5, y - 3, x, y); g.quadraticCurveTo(x + 2.5, y - 3, x + 5, y); g.stroke();
+  }
+
+  /* ---- Bearing lines: dotted lines across the whole chart ---- */
+  const roseA = [W * 0.16, H * 0.42], roseB = [W * 0.86, H * 0.66];
+  g.setLineDash([2, 5]); g.strokeStyle = INK(0.32); g.lineWidth = 1;
+  [roseA, roseB].forEach(([x, y]) => {
+    for (let a = 0; a < 16; a++) { const an = (a / 16) * Math.PI * 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(an) * S * 1.3, y + Math.sin(an) * S * 1.3); g.stroke(); }
+  });
+  g.setLineDash([]);
+
+  /* ---- Lakes with hatching ---- */
+  function lake(cx, cy, rx, ry, ph) {
+    const p = toPath(loop(cx, cy, rx, ry, ph), true);
+    g.save(); g.clip(p); g.strokeStyle = INK(0.35); g.lineWidth = 0.8;
+    for (let y = cy - ry * 1.4; y < cy + ry * 1.4; y += 3) { g.beginPath(); g.moveTo(cx - rx * 1.4, y); g.lineTo(cx + rx * 1.4, y); g.stroke(); }
+    g.restore();
+    g.strokeStyle = INK(0.8); g.lineWidth = 1.3; g.stroke(p);
+    const outer = toPath(loop(cx, cy, rx * 1.18, ry * 1.25, ph), true);
+    g.strokeStyle = INK(0.35); g.lineWidth = 0.8; g.stroke(outer);
+    lakePaths.push(toPath(loop(cx, cy, rx * 1.35, ry * 1.45, ph), true));
+  }
+  lake(W * 0.62, H * 0.3, S * 0.05, S * 0.022, 1.7);     // Lacus Argenteus
+  lake(W * 0.25, H * 0.77, S * 0.075, S * 0.03, 4.4);    // a great lake in the south west
+  lake(W * 0.7, H * 0.8, S * 0.055, S * 0.024, 2.9);     // a second big lake in the south east
+  lake(W * 0.43, H * 0.66, S * 0.018, S * 0.009, 6.1);   // a small pond
+  lake(W * 0.86, H * 0.36, S * 0.016, S * 0.008, 3.7);   // another pond
+
+  /* ---- Rivers, thinning toward their source ---- */
+  function river(pts, w) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      g.strokeStyle = INK(0.7); g.lineWidth = w * (0.4 + 0.6 * (i / pts.length)); g.lineCap = "round";
+      g.beginPath(); g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[i + 1][0], pts[i + 1][1]); g.stroke();
+    }
+  }
+  const riverPts = (p0, ctrl, p1, ph) => coastLine(p0, ctrl, p1, S * 0.008, ph).filter((_, i) => i % 3 === 0);
+  river(riverPts([W * 0.6, H * 0.62], [W * 0.45, H * 0.6], [W * 0.27, H * 0.52], 2), 2.6);
+  river(riverPts([W * 0.66, H * 0.9], [W * 0.58, H * 0.7], [W * 0.62, H * 0.33], 6), 2.2);
+  river(riverPts([W * 0.9, H * 0.78], [W * 0.8, H * 0.6], [W * 0.88, H * 0.42], 3), 1.8);
+
+  /* ---- Mountains: dense clusters of hatched peaks ---- */
+  function peak(x, y, s) {
+    g.fillStyle = PAPER; g.strokeStyle = INK(0.85); g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x - s, y); g.lineTo(x - s * 0.1, y - s * 1.45); g.lineTo(x + s * 0.15, y - s * 1.3); g.lineTo(x + s, y); g.closePath(); g.fill(); g.stroke();
+    g.strokeStyle = INK(0.55); g.lineWidth = 0.7;
+    for (let h = 0.1; h < 0.95; h += 0.12) { g.beginPath(); g.moveTo(x + s * 0.02 + h * s * 0.1, y - s * 1.35 * (1 - h)); g.lineTo(x + s * (0.2 + h * 0.7), y); g.stroke(); }
+  }
+  [[0.37, 0.56, 0.05, 0.035, 16], [0.72, 0.5, 0.04, 0.035, 12], [0.88, 0.86, 0.03, 0.025, 7]].forEach(([fx, fy, rx, ry, n]) => {
+    const list = [];
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd());
+      const x = W * fx + Math.cos(a) * r * S * rx, y = H * fy + Math.sin(a) * r * S * ry;
+      if (!isSea(x, y)) list.push([x, y, S * (0.008 + rnd() * 0.009) * (1.2 - r * 0.4)]);
+    }
+    list.sort((p, q) => p[1] - q[1]).forEach(([x, y, s]) => peak(x, y, s));
+  });
+
+  /* ---- Hills and grass ---- */
+  g.lineWidth = 0.9;
+  for (let i = 0; i < 35; i++) {
+    const x = rnd() * W, y = rnd() * H, s = S * 0.006;
+    if (isSea(x, y)) continue;
+    g.strokeStyle = INK(0.55); g.beginPath(); g.arc(x, y, s, Math.PI, 0); g.stroke();
+    g.beginPath(); g.moveTo(x + s * 0.2, y - s * 0.7); g.lineTo(x + s * 0.6, y); g.stroke();
+  }
+  for (let i = 0; i < 420; i++) {
+    const x = rnd() * W, y = rnd() * H;
+    if (isSea(x, y)) continue;
+    g.strokeStyle = INK(0.35); g.lineWidth = 0.7;
+    g.beginPath(); g.moveTo(x - 2, y - 2.5); g.lineTo(x - 1, y); g.moveTo(x, y - 3.5); g.lineTo(x, y); g.moveTo(x + 2, y - 2.5); g.lineTo(x + 1, y); g.stroke();
+  }
+
+  /* ---- Pine forests ---- */
+  function pine(x, y, s) {
+    g.fillStyle = INK(0.55); g.strokeStyle = INK(0.85); g.lineWidth = 0.7;
+    g.beginPath(); g.moveTo(x, y - s * 1.8); g.lineTo(x + s * 0.55, y - s * 0.2); g.lineTo(x - s * 0.55, y - s * 0.2); g.closePath(); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(x, y - s * 0.2); g.lineTo(x, y + s * 0.2); g.stroke();
+  }
+  [[0.3, 0.3, 0.05], [0.47, 0.34, 0.04], [0.8, 0.3, 0.04], [0.24, 0.84, 0.05], [0.62, 0.74, 0.05], [0.9, 0.56, 0.035], [0.42, 0.72, 0.035], [0.1, 0.86, 0.04], [0.1, 0.18, 0.02], [0.93, 0.12, 0.018], [0.74, 0.18, 0.03]].forEach(([fx, fy, rr]) => {
+    const list = [];
+    for (let i = 0; i < 46; i++) {
+      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd());
+      const x = W * fx + Math.cos(a) * r * S * rr, y = H * fy + Math.sin(a) * r * S * rr * 0.65;
+      if (!isSea(x, y)) list.push([x, y, S * (0.0045 + rnd() * 0.003)]);
+    }
+    list.sort((p, q) => p[1] - q[1]).forEach(([x, y, s]) => pine(x, y, s));
+  });
+
+  /* ---- Settlements: villages, a castle, a windmill, a bridge ---- */
+  function house(x, y) {
+    g.fillStyle = PAPER; g.strokeStyle = INK(0.85); g.lineWidth = 0.8;
+    g.fillRect(x - 3, y - 3, 6, 5); g.strokeRect(x - 3, y - 3, 6, 5);
+    g.fillStyle = INK(0.6); g.beginPath(); g.moveTo(x - 4, y - 3); g.lineTo(x, y - 7); g.lineTo(x + 4, y - 3); g.closePath(); g.fill(); g.stroke();
+  }
+  [[0.27, 0.66], [0.66, 0.6], [0.48, 0.42], [0.88, 0.48], [0.2, 0.54]].forEach(([fx, fy]) => {
+    for (let i = 0; i < 5; i++) house(W * fx + (i % 3) * 9 - 9, H * fy + Math.floor(i / 3) * 8);
+  });
+  function castle(x, y) {
+    g.fillStyle = PAPER; g.strokeStyle = INK(0.9); g.lineWidth = 0.9;
+    [[-9, 12], [-3, 18], [3, 18], [9, 12]].forEach(([dx, h]) => {
+      g.fillRect(x + dx - 3, y - h, 6, h); g.strokeRect(x + dx - 3, y - h, 6, h);
+      for (let b = -3; b < 3; b += 2) g.strokeRect(x + dx + b, y - h - 2, 1, 2);
+    });
+    g.beginPath(); g.moveTo(x, y - 18); g.lineTo(x, y - 26); g.lineTo(x + 5, y - 24); g.lineTo(x, y - 22); g.stroke();
+  }
+  castle(W * 0.42, H * 0.24);
+  const mw = [W * 0.78, H * 0.72];
+  g.fillStyle = PAPER; g.strokeStyle = INK(0.85);
+  g.beginPath(); g.moveTo(mw[0] - 4, mw[1]); g.lineTo(mw[0] - 2.5, mw[1] - 12); g.lineTo(mw[0] + 2.5, mw[1] - 12); g.lineTo(mw[0] + 4, mw[1]); g.closePath(); g.fill(); g.stroke();
+  for (let a = 0; a < 4; a++) { const an = a * Math.PI / 2 + 0.4; g.beginPath(); g.moveTo(mw[0], mw[1] - 12); g.lineTo(mw[0] + Math.cos(an) * 10, mw[1] - 12 + Math.sin(an) * 10); g.stroke(); }
+
+  // Dotted roads linking the settlements
+  g.setLineDash([3, 4]); g.strokeStyle = INK(0.5); g.lineWidth = 1;
+  g.beginPath(); g.moveTo(W * 0.27, H * 0.67); g.quadraticCurveTo(W * 0.36, H * 0.5, W * 0.48, H * 0.43); g.quadraticCurveTo(W * 0.58, H * 0.38, W * 0.66, H * 0.6); g.stroke();
+  g.beginPath(); g.moveTo(W * 0.66, H * 0.61); g.quadraticCurveTo(W * 0.8, H * 0.6, W * 0.88, H * 0.49); g.stroke();
+  g.setLineDash([]);
+
+  /* ---- Ships at sea ---- */
+  function ship(x, y, s, flip) {
+    g.save(); g.translate(x, y); g.scale(flip ? -s : s, s);
+    g.fillStyle = INK(0.75); g.strokeStyle = INK(0.9); g.lineWidth = 0.8 / s;
+    g.beginPath(); g.moveTo(-16, -2); g.quadraticCurveTo(0, 6, 16, -2); g.lineTo(13, 3); g.quadraticCurveTo(0, 8, -13, 3); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = "rgba(245, 235, 210, 0.95)";
+    [[-7, 14], [1, 19], [9, 13]].forEach(([mx, h]) => {
+      g.beginPath(); g.moveTo(mx, 0); g.lineTo(mx, -h - 3); g.stroke();
+      g.beginPath(); g.moveTo(mx - 5, -h); g.quadraticCurveTo(mx, -h + 3, mx + 5, -h); g.lineTo(mx + 5, -h * 0.45); g.quadraticCurveTo(mx, -h * 0.45 + 3, mx - 5, -h * 0.45); g.closePath(); g.fill(); g.stroke();
+    });
+    g.beginPath(); g.moveTo(1, -22); g.lineTo(7, -21); g.lineTo(1, -20); g.stroke();
+    g.strokeStyle = INK(0.5);
+    for (let i = -1; i <= 1; i++) { g.beginPath(); g.moveTo(-20 + i * 4, 8 + Math.abs(i) * 2); g.quadraticCurveTo(0, 5, 20 + i * 4, 8 + Math.abs(i) * 2); g.stroke(); }
+    g.restore();
+  }
+  ship(W * 0.07, H * 0.42, S * 0.0011, false);
+  ship(W * 0.33, H * 0.04, S * 0.0009, true);
+  ship(W * 0.95, H * 0.3, S * 0.0009, true);
+
+  // A sea serpent
+  g.strokeStyle = INK(0.75); g.lineWidth = 1.8;
+  const sp = [W * 0.83, H * 0.06];
+  [0, 1, 2].forEach(i => { g.beginPath(); g.arc(sp[0] + i * 12, sp[1], 5, Math.PI, Math.PI * 2); g.stroke(); });
+  g.beginPath(); g.arc(sp[0] - 6, sp[1] - 4, 3.5, 0, Math.PI * 2); g.stroke();
+
+  /* ---- Compass roses ---- */
+  function rose([x, y], R) {
+    g.save(); g.translate(x, y);
+    g.fillStyle = "rgba(240, 225, 190, 0.92)"; g.beginPath(); g.arc(0, 0, R * 1.32, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = INK(0.85); g.lineWidth = 1.2;
+    g.beginPath(); g.arc(0, 0, R * 1.32, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(0, 0, R * 1.18, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 0.7;
+    for (let i = 0; i < 64; i++) { const a = (i / 64) * Math.PI * 2, l = i % 4 ? 0.05 : 0.11; g.beginPath(); g.moveTo(Math.cos(a) * R * 1.18, Math.sin(a) * R * 1.18); g.lineTo(Math.cos(a) * R * (1.18 + l), Math.sin(a) * R * (1.18 + l)); g.stroke(); }
+    const point = (ang, L, w) => {
+      g.save(); g.rotate(ang);
+      g.fillStyle = INK(0.85); g.beginPath(); g.moveTo(0, -L); g.lineTo(w, 0); g.lineTo(0, 0); g.closePath(); g.fill();
+      g.fillStyle = "rgba(246, 236, 212, 1)"; g.beginPath(); g.moveTo(0, -L); g.lineTo(-w, 0); g.lineTo(0, 0); g.closePath(); g.fill();
+      g.strokeStyle = INK(0.9); g.lineWidth = 0.8; g.beginPath(); g.moveTo(-w, 0); g.lineTo(0, -L); g.lineTo(w, 0); g.stroke();
+      g.restore();
+    };
+    for (let i = 0; i < 16; i++) point(i * Math.PI / 8 + Math.PI / 16, R * 0.62, R * 0.07);
+    for (let i = 0; i < 8; i++) point(i * Math.PI / 4 + Math.PI / 8, R * 0.85, R * 0.11);
+    for (let i = 0; i < 4; i++) point(i * Math.PI / 2 + Math.PI / 4, R * 0.9, R * 0.14);
+    for (let i = 0; i < 4; i++) point(i * Math.PI / 2, R * 1.3, R * 0.18);
+    g.fillStyle = "rgba(246, 236, 212, 1)"; g.strokeStyle = INK(0.9);
+    g.beginPath(); g.arc(0, 0, R * 0.12, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath(); g.arc(0, 0, R * 0.05, 0, Math.PI * 2); g.fillStyle = INK(0.9); g.fill();
+    g.fillStyle = INK(0.95); g.font = FONT(R * 0.42, false); g.textAlign = "center"; g.textBaseline = "middle";
+    [["N", 0, -1.62], ["E", 1.62, 0], ["S", 0, 1.62], ["W", -1.62, 0]].forEach(([t, dx, dy]) => g.fillText(t, dx * R, dy * R));
+    g.restore();
+  }
+  rose(roseA, S * 0.034);
+  rose(roseB, S * 0.028);
+
+  /* ---- Waterfall off a cliff ---- */
+  const wx = W * 0.56, wy = H * 0.66, ws = S * 0.022;
+  g.fillStyle = PAPER; g.strokeStyle = INK(0.85); g.lineWidth = 1;
+  g.beginPath(); g.moveTo(wx - ws * 1.5, wy); g.lineTo(wx - ws * 1.1, wy - ws * 1.2); g.lineTo(wx + ws * 1.2, wy - ws * 1.1); g.lineTo(wx + ws * 1.5, wy); g.closePath(); g.fill(); g.stroke();
+  g.strokeStyle = INK(0.5); g.lineWidth = 0.7;
+  for (let i = 0; i < 8; i++) { g.beginPath(); g.moveTo(wx - ws * 1.2 + i * ws * 0.34, wy - ws * 1.05); g.lineTo(wx - ws * 1.1 + i * ws * 0.34, wy - ws * 0.1); g.stroke(); }
+  g.fillStyle = "rgba(246, 236, 212, 1)"; g.fillRect(wx - ws * 0.25, wy - ws * 1.15, ws * 0.5, ws * 1.2);
+  g.strokeStyle = INK(0.6);
+  for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(wx - ws * 0.18 + i * ws * 0.12, wy - ws * 1.1); g.lineTo(wx - ws * 0.18 + i * ws * 0.12, wy); g.stroke(); }
+  g.strokeStyle = INK(0.55);
+  for (let i = 0; i < 3; i++) { g.beginPath(); g.ellipse(wx, wy + ws * 0.2, ws * (0.4 + i * 0.25), ws * (0.1 + i * 0.06), 0, 0, Math.PI); g.stroke(); }
+
+  /* ---- Labels ---- */
+  g.textAlign = "center"; g.textBaseline = "alphabetic";
+  [["Mare Placidum", 0.13, 0.31, 0.024], ["Here be serpents", 0.87, 0.2, 0.014], ["Terra Incognita", 0.33, 0.47, 0.022],
+   ["The Long Road", 0.7, 0.53, 0.019], ["Lacus Magnus", 0.25, 0.71, 0.017], ["Silva Antiqua", 0.24, 0.92, 0.015],
+   ["Lacus Argenteus", 0.62, 0.25, 0.015], ["Cascata", 0.56, 0.71, 0.013]].forEach(([t, x, y, s]) => {
+    g.fillStyle = INK(0.7); g.font = FONT(S * s); g.fillText(t, W * x, H * y);
+  });
+
+  /* ---- Title cartouche ---- */
+  const tw = W * 0.2, th = H * 0.075, tx = W / 2 - tw / 2, ty = H - th - H * 0.05;
+  g.fillStyle = "rgba(244, 232, 202, 0.95)"; g.fillRect(tx, ty, tw, th);
+  g.strokeStyle = INK(0.85); g.lineWidth = 1.3; g.strokeRect(tx, ty, tw, th); g.lineWidth = 0.7; g.strokeRect(tx + 4, ty + 4, tw - 8, th - 8);
+  [[tx, ty + th / 2], [tx + tw, ty + th / 2]].forEach(([x, y], i) => { g.beginPath(); g.arc(x + (i ? 6 : -6), y, th * 0.3, 0, Math.PI * 2); g.fillStyle = "rgba(244, 232, 202, 0.95)"; g.fill(); g.stroke(); });
+  g.fillStyle = INK(0.92); g.textAlign = "center";
+  g.font = FONT(th * 0.42, false); g.fillText("Waybite", W / 2, ty + th * 0.52);
+  g.font = FONT(th * 0.24); g.fillText("a chart of sights & bites", W / 2, ty + th * 0.82);
+
+  /* ---- Ornate border with corner medallions ---- */
+  const m = S * 0.014, bw = S * 0.02;
+  g.strokeStyle = INK(0.9); g.lineWidth = 2; g.strokeRect(m, m, W - m * 2, H - m * 2);
+  g.lineWidth = 1; g.strokeRect(m + bw, m + bw, W - (m + bw) * 2, H - (m + bw) * 2);
+  g.lineWidth = 0.6; g.strokeRect(m + bw + 4, m + bw + 4, W - (m + bw + 4) * 2, H - (m + bw + 4) * 2);
+  const seg = bw * 0.9;
+  const chain = (x, y, w, h) => { g.fillStyle = INK(0.75); g.fillRect(x, y, w, h); g.fillStyle = "rgba(244, 232, 202, 0.95)"; g.fillRect(x + w * 0.2, y + h * 0.2, w * 0.6, h * 0.6); };
+  for (let x = m + bw * 1.5; x < W - m - bw * 1.5 - seg; x += seg * 1.5) { chain(x, m + bw * 0.25, seg, bw * 0.5); chain(x, H - m - bw * 0.75, seg, bw * 0.5); }
+  for (let y = m + bw * 1.5; y < H - m - bw * 1.5 - seg; y += seg * 1.5) { chain(m + bw * 0.25, y, bw * 0.5, seg); chain(W - m - bw * 0.75, y, bw * 0.5, seg); }
+  [[m + bw / 2, m + bw / 2], [W - m - bw / 2, m + bw / 2], [m + bw / 2, H - m - bw / 2], [W - m - bw / 2, H - m - bw / 2]].forEach(([x, y]) => {
+    g.fillStyle = "rgba(240, 225, 190, 1)"; g.strokeStyle = INK(0.9); g.lineWidth = 1.2;
+    g.beginPath(); g.arc(x, y, bw * 1.05, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.beginPath(); g.arc(x, y, bw * 0.8, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = INK(0.85); g.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? bw * 0.25 : bw * 0.62; i ? g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r) : g.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+    g.closePath(); g.fill();
+  });
+
+  /* ---- Age it: tone, stains, foxing, wrinkles, worn corners ---- */
+  agePaper(g, W, H, rnd, 1);
+
+  // Worn fold creases with the ink rubbed off along them
+  const creases = [];
+  for (let i = 1; i < cols; i++) creases.push(["v", (W / cols) * i]);
+  creases.push(["h", H / 2]);
+  creases.forEach(([d, p]) => {
+    const wear = d === "v" ? g.createLinearGradient(p - 7, 0, p + 7, 0) : g.createLinearGradient(0, p - 7, 0, p + 7);
+    wear.addColorStop(0, "rgba(245, 232, 200, 0)"); wear.addColorStop(0.5, "rgba(245, 232, 200, 0.42)"); wear.addColorStop(1, "rgba(245, 232, 200, 0)");
+    g.fillStyle = wear; d === "v" ? g.fillRect(p - 7, 0, 14, H) : g.fillRect(0, p - 7, W, 14);
+    g.fillStyle = "rgba(90, 55, 20, 0.22)"; d === "v" ? g.fillRect(p - 0.75, 0, 1.2, H) : g.fillRect(0, p - 0.75, W, 1.2);
+    g.fillStyle = "rgba(255, 248, 230, 0.4)"; d === "v" ? g.fillRect(p + 0.6, 0, 1, H) : g.fillRect(0, p + 0.6, W, 1);
+  });
+  for (let i = 1; i < cols; i++) {
+    const x = (W / cols) * i, y = H / 2;
+    const gr = g.createRadialGradient(x, y, 0, x, y, 6);
+    gr.addColorStop(0, "rgba(70, 40, 15, 0.45)"); gr.addColorStop(1, "rgba(70, 40, 15, 0)");
+    g.fillStyle = gr; g.fillRect(x - 6, y - 6, 12, 12);
+  }
+
+  for (let i = 0; i < W * H / 35; i++) {
+    g.fillStyle = rnd() > 0.6 ? "rgba(110, 70, 30, 0.10)" : "rgba(255, 248, 230, 0.08)";
+    g.fillRect(rnd() * W, rnd() * H, 1.2, 1.2);
+  }
+  const edge = g.createRadialGradient(W / 2, H / 2, S * 0.42, W / 2, H / 2, S * 0.78);
+  edge.addColorStop(0, "rgba(80, 45, 15, 0)"); edge.addColorStop(1, "rgba(80, 45, 15, 0.5)");
+  g.fillStyle = edge; g.fillRect(0, 0, W, H);
+
+  return c;
+}
+
+/* ================= 3b. Shared aging effects for old paper ================= */
+function agePaper(g, W, H, rnd, strength) {
+  const S = Math.max(W, H);
+  // Uneven tone: lighter and darker patches across the sheet
+  for (let i = 0; i < 46; i++) {
+    const x = rnd() * W, y = rnd() * H, r = S * (0.04 + rnd() * 0.14);
+    const dark = rnd() > 0.45;
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, dark ? `rgba(120, 78, 30, ${0.09 * strength})` : `rgba(255, 246, 220, ${0.12 * strength})`);
+    gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // Water stains with a darker dried edge
+  for (let i = 0; i < 4; i++) {
+    const x = rnd() * W, y = rnd() * H, r = S * (0.03 + rnd() * 0.05);
+    const gr = g.createRadialGradient(x, y, r * 0.6, x, y, r);
+    gr.addColorStop(0, "rgba(140, 95, 40, 0.04)"); gr.addColorStop(0.9, `rgba(110, 70, 25, ${0.16 * strength})`); gr.addColorStop(1, "rgba(110, 70, 25, 0)");
+    g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, r, r * (0.7 + rnd() * 0.3), rnd() * 3, 0, Math.PI * 2); g.fill();
+  }
+  // Foxing: small brown age spots, in loose clusters
+  for (let c = 0; c < 9; c++) {
+    const cx = rnd() * W, cy = rnd() * H;
+    for (let i = 0; i < 14; i++) {
+      const x = cx + (rnd() - 0.5) * S * 0.08, y = cy + (rnd() - 0.5) * S * 0.06, r = 0.6 + rnd() * 2.6;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, `rgba(120, 70, 25, ${0.35 * strength})`); gr.addColorStop(1, "rgba(120, 70, 25, 0)");
+      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+  }
+  // Wrinkles: thin crinkle lines, each with a dark side and a light side
+  for (let i = 0; i < 18; i++) {
+    let x = rnd() * W, y = rnd() * H;
+    const ang = rnd() * Math.PI, len = S * (0.04 + rnd() * 0.12), steps = 8;
+    const pts = [[x, y]];
+    for (let k = 0; k < steps; k++) { x += Math.cos(ang) * len / steps + (rnd() - 0.5) * 4; y += Math.sin(ang) * len / steps + (rnd() - 0.5) * 4; pts.push([x, y]); }
+    [["rgba(80, 50, 20, " + 0.16 * strength + ")", 0], ["rgba(255, 248, 228, " + 0.22 * strength + ")", 1.2]].forEach(([col, off]) => {
+      g.strokeStyle = col; g.lineWidth = 0.9;
+      g.beginPath(); pts.forEach(([px, py], k) => k ? g.lineTo(px + off, py + off) : g.moveTo(px + off, py + off)); g.stroke();
+    });
+  }
+  // Worn corners
+  [[0, 0], [W, 0], [0, H], [W, H]].forEach(([x, y]) => {
+    const gr = g.createRadialGradient(x, y, 0, x, y, S * 0.16);
+    gr.addColorStop(0, `rgba(85, 50, 18, ${0.38 * strength})`); gr.addColorStop(1, "rgba(85, 50, 18, 0)");
+    g.fillStyle = gr; g.fillRect(x - S * 0.16, y - S * 0.16, S * 0.32, S * 0.32);
+  });
+}
+
+/* ================= 3c. The back of the map: plain old paper with the print faintly showing through ================= */
+function drawBack(W, H, front) {
+  const k = Math.min(devicePixelRatio || 1, innerWidth < 760 ? 1.5 : 2);
+  const c = document.createElement("canvas");
+  c.width = Math.round(W * k); c.height = Math.round(H * k);
+  const g = c.getContext("2d");
+  g.scale(k, k);
+  let seed = 91;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const S = Math.max(W, H);
+
+  const base = g.createRadialGradient(W / 2, H / 2, S * 0.1, W / 2, H / 2, S * 0.75);
+  base.addColorStop(0, "#e6d3a8"); base.addColorStop(0.65, "#d6bc86"); base.addColorStop(1, "#ae844b");
+  g.fillStyle = base; g.fillRect(0, 0, W, H);
+
+  // The printed side bleeding through faintly, mirrored, like real old paper
+  g.save(); g.globalAlpha = 0.07; g.translate(W, 0); g.scale(-1, 1); g.drawImage(front, 0, 0, W, H); g.restore();
+
+  agePaper(g, W, H, rnd, 1.1);
+
+  // Fold creases
+  for (let i = 1; i < COLS; i++) {
+    const p = (W / COLS) * i;
+    g.fillStyle = "rgba(255, 245, 220, 0.3)"; g.fillRect(p - 3, 0, 6, H);
+    g.fillStyle = "rgba(80, 50, 20, 0.2)"; g.fillRect(p - 0.5, 0, 1, H);
+  }
+  g.fillStyle = "rgba(255, 245, 220, 0.3)"; g.fillRect(0, H / 2 - 3, W, 6);
+  g.fillStyle = "rgba(80, 50, 20, 0.2)"; g.fillRect(0, H / 2 - 0.5, W, 1);
+
+  for (let i = 0; i < W * H / 30; i++) {
+    g.fillStyle = rnd() > 0.55 ? "rgba(110, 70, 30, 0.09)" : "rgba(255, 248, 230, 0.08)";
+    g.fillRect(rnd() * W, rnd() * H, 1.2, 1.2);
+  }
+  return c.toDataURL("image/jpeg", 0.85);
+}
+
+/* ================= 3d. Torn and worn edges ================= */
+/* Traces a ragged outline just inside the sheet: small fraying everywhere,
+   a few nicks and tears, softened corners and one corner with a chunk missing. */
+function tearOutline(W, H) {
+  let seed = 57;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pts = [];
+  let nick = 0, nickLen = 0, nickDepth = 0;
+  const inset = () => {
+    let d = 1 + rnd() * 2.4;
+    if (nick > 0) { d += nickDepth * Math.sin(Math.PI * (1 - nick / nickLen)) * (0.7 + rnd() * 0.5); nick--; }
+    else if (rnd() < 0.014) { nickLen = 5 + Math.floor(rnd() * 9); nick = nickLen; nickDepth = 4 + rnd() * 10; }
+    return d;
+  };
+  const rc = [14 + rnd() * 8, 10 + rnd() * 8, 12 + rnd() * 8, 34 + rnd() * 10];   // the last corner has a chunk torn off
+  const step = 3;
+  const arc = (cx, cy, r, a0, a1) => {
+    for (let a = a0; a <= a1; a += 0.12) {
+      const rr = r - 1 - rnd() * (r > 30 ? 6 : 2.5);
+      pts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]);
+    }
+  };
+  for (let x = rc[0]; x < W - rc[1]; x += step) pts.push([x, inset()]);
+  arc(W - rc[1], rc[1], rc[1], -Math.PI / 2, 0);
+  for (let y = rc[1]; y < H - rc[2]; y += step) pts.push([W - inset(), y]);
+  arc(W - rc[2], H - rc[2], rc[2], 0, Math.PI / 2);
+  for (let x = W - rc[2]; x > rc[3]; x -= step) pts.push([x, H - inset()]);
+  arc(rc[3], H - rc[3], rc[3], Math.PI / 2, Math.PI);
+  for (let y = H - rc[3]; y > rc[0]; y -= step) pts.push([inset(), y]);
+  arc(rc[0], rc[0], rc[0], Math.PI, Math.PI * 1.5);
+  return pts;
+}
+
+// Darkens the paper along the ragged edge, like handled, browned old edges
+function brownEdges(canvas, W, H, pts) {
+  const k = canvas.width / W;
+  const g = canvas.getContext("2d");
+  g.setTransform(k, 0, 0, k, 0, 0);
+  const p = new Path2D(); pts.forEach(([x, y], i) => i ? p.lineTo(x, y) : p.moveTo(x, y)); p.closePath();
+  g.lineJoin = "round";
+  [[18, 0.07], [10, 0.12], [5, 0.2], [2, 0.32]].forEach(([w, a]) => { g.strokeStyle = `rgba(70, 40, 15, ${a})`; g.lineWidth = w; g.stroke(p); });
+}
+
+// Builds the cut-out masks: one for the printed side, and flipped copies for the back of each panel
+function edgeMasks(W, H, pts, cols) {
+  const k = Math.min(devicePixelRatio || 1, innerWidth < 760 ? 1.5 : 2);
+  const make = () => { const c = document.createElement("canvas"); c.width = Math.round(W * k); c.height = Math.round(H * k); return c; };
+  const front = make(), g = front.getContext("2d");
+  g.scale(k, k);
+  g.fillStyle = "#fff";
+  g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill();
+  // Tiny holes worn through where the folds cross
+  g.globalCompositeOperation = "destination-out";
+  for (let i = 1; i < cols; i++) { g.beginPath(); g.arc((W / cols) * i, H / 2, 1.8, 0, Math.PI * 2); g.fill(); }
+  const flipped = (sx, sy) => {
+    const c = make(), cg = c.getContext("2d");
+    cg.translate(sx < 0 ? c.width : 0, sy < 0 ? c.height : 0); cg.scale(sx, sy); cg.drawImage(front, 0, 0);
+    return c.toDataURL("image/png");
+  };
+  return { front: front.toDataURL("image/png"), backTop: flipped(-1, 1), backBottom: flipped(1, -1) };
+}
+
+function applyMask(el, url, W, H) {
+  const pos = el.style.backgroundPosition;
+  Object.assign(el.style, {
+    maskImage: `url(${url})`, webkitMaskImage: `url(${url})`,
+    maskSize: `${W}px ${H}px`, webkitMaskSize: `${W}px ${H}px`,
+    maskPosition: pos, webkitMaskPosition: pos,
+    maskRepeat: "no-repeat", webkitMaskRepeat: "no-repeat"
+  });
+}
+
+/* ================= 4. Build the map: 4 accordion columns, each folded in half ================= */
+const COLS = 4;
+let M = {};
+
+function panelEl(x, y, w, h, backTransform, bx, by) {
+  const p = document.createElement("div");
+  p.className = "panel";
+  Object.assign(p.style, { left: 0, top: 0, width: w + "px", height: h + "px" });
+  p.innerHTML = `<div class="face front" style="background-position:${-x}px ${-y}px"></div>
+                 <div class="face back" style="transform:${backTransform}; background-position:${-bx}px ${-by}px"></div>`;
+  return p;
+}
+
+function buildMap() {
+  const vw = innerWidth, vh = innerHeight, mobile = vw < 760;
+  const W = Math.round(mobile ? vw * 0.94 : Math.min(1180, vw * 0.8));
+  const H = Math.round(mobile ? Math.min(vh * (vh < 700 ? 0.4 : 0.46), W * 0.95) : Math.min(680, vh * 0.74));
+  // On phones the map sits higher so the search card fits underneath it
+  const cy = Math.round(mobile ? Math.max(80 + H / 2, vh * 0.34) : vh / 2);
+  const pw = W / COLS, ph = H / 2;
+  const mapCanvas = drawMap(W, H, COLS);
+  const tear = tearOutline(W, H);
+  brownEdges(mapCanvas, W, H, tear);
+  const art = mapCanvas.toDataURL("image/jpeg", 0.88);
+  const masks = edgeMasks(W, H, tear, COLS);
+  const backArt = drawBack(W, H, mapCanvas);
+
+  wrap.innerHTML = `<div class="tablesh"></div>`;
+  Object.assign(wrap.style, { width: W + "px", height: H + "px", top: cy + "px", marginLeft: -W / 2 + "px", marginTop: -H / 2 + "px" });
+
+  // Each column: a top half, plus a bottom half hinged on the middle crease.
+  // Each column after the first hangs off the previous one's right edge (the accordion).
+  const columns = [], hinges = [];
+  let parent = wrap;
+  for (let i = 0; i < COLS; i++) {
+    const col = document.createElement("div");
+    col.className = "col";
+    Object.assign(col.style, { width: pw + "px", height: H + "px", left: 0, top: 0 });
+    col.appendChild(panelEl(i * pw, 0, pw, ph, "rotateY(180deg)", W - (i + 1) * pw, 0));
+    const bottom = document.createElement("div");
+    bottom.className = "hinge";
+    Object.assign(bottom.style, { left: 0, top: ph + "px", width: pw + "px", height: ph + "px", transformOrigin: "50% 0" });
+    bottom.appendChild(panelEl(i * pw, ph, pw, ph, "rotateX(180deg)", i * pw, 0));
+    col.appendChild(bottom);
+
+    if (i === 0) { wrap.appendChild(col); }
+    else {
+      const h = document.createElement("div");
+      h.className = "hinge";
+      Object.assign(h.style, { left: pw + "px", top: 0, width: pw + "px", height: H + "px", transformOrigin: "0 50%" });
+      h.appendChild(col);
+      parent.appendChild(h);
+      hinges.push(h);
+    }
+    columns.push({ col, bottom, topFaces: col.querySelectorAll(":scope > .panel .face"), bottomFaces: bottom.querySelectorAll(".face") });
+    parent = col;
+  }
+  wrap.querySelectorAll(".face.front").forEach(f => { f.style.backgroundImage = `url(${art})`; f.style.backgroundSize = `${W}px ${H}px`; });
+  wrap.querySelectorAll(".face.back").forEach(f => { f.style.backgroundImage = `url(${backArt})`; f.style.backgroundSize = `${W}px ${H}px`; });
+  // Cut the ragged edges out of every face, front and back
+  wrap.querySelectorAll(".face.front").forEach(f => applyMask(f, masks.front, W, H));
+  wrap.querySelectorAll(".col > .panel .face.back").forEach(f => applyMask(f, masks.backTop, W, H));
+  wrap.querySelectorAll(".hinge > .panel .face.back").forEach(f => applyMask(f, masks.backBottom, W, H));
+
+  M = { W, H, pw, ph, cy, mobile, columns, hinges, shadow: wrap.querySelector(".tablesh") };
+  buildOverlay();
+}
+
+/* ================= 5. Route, stops and taped prints ================= */
+function smoothPath(pts) {
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    d += ` C${p1[0] + (p2[0] - p0[0]) / 6},${p1[1] + (p2[1] - p0[1]) / 6} ${p2[0] - (p3[0] - p1[0]) / 6},${p2[1] - (p3[1] - p1[1]) / 6} ${p2[0]},${p2[1]}`;
+  }
+  return d;
+}
+
+function buildOverlay() {
+  const { W, H, mobile } = M;
+  const vw = innerWidth, vh = innerHeight;
+  const mx = (vw - W) / 2, my = M.cy - H / 2;
+  const pts = ROUTE_PTS.map(([x, y]) => [mx + x * W, my + y * H]);
+  const d = smoothPath(pts);
+
+  overlay.innerHTML = `<svg viewBox="0 0 ${vw} ${vh}" aria-hidden="true">
+    <path class="route-shadow" id="rshadow" d="${d}" transform="translate(1.5 2)"/>
+    <path class="route" id="route" d="${d}"/></svg>`;
+  const route = $("route"), rshadow = $("rshadow");
+  const len = route.getTotalLength();
+  // A dashed, hand-drawn style line that reveals itself
+  route.style.strokeDasharray = `10 7`;
+  rshadow.style.strokeDasharray = `10 7`;
+
+  const mk = (cls, txt, p) => { const e = document.createElement("div"); e.className = cls; e.textContent = txt; Object.assign(e.style, { left: p[0] + "px", top: p[1] + "px" }); overlay.appendChild(e); return e; };
+  const aEl = mk("ab", "A", pts[0]), bEl = mk("ab", "B", pts[pts.length - 1]);
+
+  // A clip that grows along the route, so the dashed line appears to be drawn
+  const svg = overlay.querySelector("svg");
+  const mask = document.createElementNS("http://www.w3.org/2000/svg", "mask");
+  mask.setAttribute("id", "reveal");
+  mask.innerHTML = `<path id="revealPath" d="${d}" fill="none" stroke="white" stroke-width="14" stroke-linecap="round"/>`;
+  svg.prepend(mask);
+  route.setAttribute("mask", "url(#reveal)");
+  rshadow.setAttribute("mask", "url(#reveal)");
+  const reveal = $("revealPath");
+  reveal.style.strokeDasharray = len;
+  reveal.style.strokeDashoffset = len;
+
+  const cxm = mx + W / 2, cym = my + H / 2;
+  const size = Math.round(Math.min(132, W * 0.11));
+  const stops = PLACES.map((place, i) => {
+    const at = (i + 0.5) / PLACES.length;
+    const p = route.getPointAtLength(at * len);
+    const s = { place, at, x: p.x, y: p.y };
+    if (mobile) {
+      s.dot = document.createElement("button"); s.dot.type = "button"; s.dot.className = "thumb";
+      s.dot.setAttribute("aria-label", `${place.name}, ${place.where}`);
+      s.dot.addEventListener("click", () => showTapLabel(s));
+      s.dot.innerHTML = `<img src="${IMG + place.img}.jpeg" alt="">`;
+      Object.assign(s.dot.style, { left: p.x + "px", top: p.y + "px" });
+      overlay.appendChild(s.dot);
+    } else {
+      s.dot = mk("stop", "", [p.x, p.y]);
+      // Each print is taped just outside its stop, pushed away from the middle of the map
+      let ox = (p.x - cxm) / W, oy = (p.y - cym) / H;
+      const n = Math.hypot(ox, oy) || 1; ox /= n; oy /= n;
+      const pr = document.createElement("div");
+      pr.className = "print";
+      pr.style.width = size + "px";
+      pr.tabIndex = 0;
+      pr.setAttribute("aria-label", `${place.name}, ${place.where}`);
+      pr.innerHTML = `<img src="${IMG + place.img}.jpeg" alt=""><b>${place.name}</b><span class="where">${place.where}</span>`;
+      overlay.appendChild(pr);
+      const h = pr.offsetHeight;
+      let left = p.x + ox * size * 0.62 - size / 2, top = p.y + oy * h * 0.62 - h / 2;
+      left = Math.min(Math.max(left, 10), vw - size - 10);
+      top = Math.min(Math.max(top, 64), vh - h - 10);
+      Object.assign(pr.style, { left: left + "px", top: top + "px" });
+      s.print = pr;
+      s.tilt = ((i * 37) % 11 - 5) * 1.1;
+    }
+    return s;
+  });
+
+  const tapLabel = document.createElement("div");
+  tapLabel.className = "taplabel";
+  overlay.appendChild(tapLabel);
+  M.tapLabel = tapLabel;
+  M.reveal = reveal; M.len = len; M.stops = stops; M.aEl = aEl; M.bEl = bEl;
+}
+
+let tapTimer;
+function showTapLabel(s) {
+  const el = M.tapLabel;
+  el.innerHTML = `<b>${s.place.name}</b><span>${s.place.where}</span>`;
+  const x = Math.min(Math.max(s.x, 90), innerWidth - 90);
+  Object.assign(el.style, { left: x + "px", top: s.y - 30 + "px" });
+  el.classList.add("on");
+  clearTimeout(tapTimer);
+  tapTimer = setTimeout(() => el.classList.remove("on"), 2600);
+}
+
+/* ================= 6. The whole animation as one timeline (t: 0 to 1) ================= */
+const clamp01 = v => Math.min(Math.max(v, 0), 1);
+const range = (t, a, b) => clamp01((t - a) / (b - a));
+const lerp = (a, b, k) => a + (b - a) * k;
+const inOut = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const out = x => 1 - Math.pow(1 - x, 3);
+const pop = x => { if (x <= 0) return 0; const c = 1.8; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const rad = d => d * Math.PI / 180;
+
+function render(t) {
+  if (!M.reveal) return;
+  const { W, H, pw, ph } = M;
+  const vh = innerHeight;
+
+  // Video stays full screen and dims (cheap: just a dark layer fading in)
+  dim.style.opacity = inOut(range(t, 0, 0.16));
+  const introFade = 1 - range(t, 0, 0.1);
+  intro.style.opacity = introFade;
+  hint.style.opacity = introFade;
+  hint.style.pointerEvents = t > 0 ? "none" : "auto";
+
+  // Phases
+  const drop = out(range(t, 0.06, 0.3));         // folded map drops onto the table
+  const openV = inOut(range(t, 0.3, 0.48));      // bottom half swings open
+  const openH = inOut(range(t, 0.46, 0.7));      // accordion panels zigzag open
+  const lift = inOut(range(t, 0.68, 0.82));      // map tilts up to face you
+
+  // Folds don't fully flatten after years of use: a few degrees of ridge stay at every crease
+  const aV = lerp(180, 3.5, openV);
+  const aH = lerp(180, 4.5, openH);
+
+  // How big the folded bundle is right now, so we can keep it centered
+  const cH = Math.cos(rad(aH)), cV = Math.cos(rad(aV));
+  const extX = aH <= 90 ? pw * 2 * (1 + cH) : pw * (2 + cH);
+  const extY = aV <= 90 ? ph * (1 + cV) : ph;
+  const shiftX = (W - extX) / 2, shiftY = (H - extY) / 2;
+
+  const tiltX = lerp(lerp(62, 50, drop), 0, lift);       // lying on a table, then lifting up
+  const spin = lerp(-16, 0, inOut(range(t, 0.06, 0.6)));
+  const yDrop = lerp(-vh * 0.9, 0, drop);
+  wrap.style.opacity = range(t, 0.06, 0.12);
+  wrap.style.transform = `translateY(${yDrop}px) rotateX(${tiltX}deg) rotateZ(${spin}deg) translate(${shiftX}px, ${shiftY}px)`;
+  // The soft shadow on the table matches the size of the folded bundle
+  Object.assign(M.shadow.style, { left: -extX * 0.06 + "px", top: -extY * 0.08 + "px", width: extX * 1.12 + "px", height: extY * 1.2 + "px" });
+
+  // Bottom halves
+  const shV = (Math.sin(rad(aV)) * 0.85).toFixed(3);
+  M.columns.forEach((c, i) => {
+    // Every other column is flipped over while the accordion is closed, so its bottom half
+    // has to swing the opposite way to open in the same direction as the others
+    // (cos of the accordion angle eases this from reversed to normal as the panels open)
+    const sign = i % 2 ? Math.cos(rad(aH)) : 1;
+    c.bottom.style.transform = `translateZ(0.4px) rotateX(${sign * aV}deg)`;
+    c.bottomFaces.forEach(f => { f.style.setProperty("--sh", shV); f.style.setProperty("--sd", "180deg"); });
+  });
+
+  // Accordion: hinges alternate direction, so the panels zigzag like a real road map
+  M.hinges.forEach((h, i) => {
+    const dir = i % 2 === 0 ? -1 : 1;
+    h.style.transform = `translateZ(${0.6 * (i + 1)}px) rotateY(${dir * aH}deg)`;
+  });
+  const shH = Math.sin(rad(aH));
+  M.columns.forEach((c, i) => {
+    c.topFaces.forEach(f => { f.style.setProperty("--sh", (shH * (i % 2 ? 0.75 : 0.35)).toFixed(3)); f.style.setProperty("--sd", i % 2 ? "90deg" : "270deg"); });
+  });
+
+  // Route is drawn once the map is flat
+  const draw = range(t, 0.82, 0.96);
+  M.reveal.style.strokeDashoffset = M.len * (1 - draw);
+  M.aEl.style.transform = `scale(${pop(range(t, 0.8, 0.85))})`;
+  M.bEl.style.transform = `scale(${pop(range(draw, 0.96, 1))})`;
+
+  M.stops.forEach(s => {
+    const dk = pop(range(draw, s.at - 0.02, Math.min(s.at + 0.06, 1)));
+    s.dot.style.transform = `scale(${dk})`;
+    if (M.mobile) s.dot.style.pointerEvents = dk > 0.6 ? "auto" : "none";
+    if (s.print) {
+      // Each print drops onto the map and settles, like being placed by hand
+      const k = out(range(draw, Math.min(s.at, 0.9), Math.min(s.at + 0.1, 1)));
+      s.print.style.opacity = k;
+      s.print.style.pointerEvents = k > 0.6 ? "auto" : "none";
+      s.print.style.transform = `scale(${lerp(1.25, 1, k)}) rotate(${s.tilt + (1 - k) * 8}deg)`;
+    }
+  });
+
+  // The card arrives as the route starts, and is fully in place before the route finishes
+  const kc = out(range(t, 0.82, 0.9));
+  card.style.opacity = kc;
+  card.style.transform = M.mobile ? `translateY(${(1 - kc) * 24}px)` : `translate(-50%, -50%) scale(${lerp(0.94, 1, kc)})`;
+  card.classList.toggle("on", kc > 0.6);
+}
+
+/* ================= 7. One scroll plays it, scroll up reverses ================= */
+let t = 0, playing = null;
+function playTo(target) {
+  if (playing === target) return;
+  playing = target;
+  if (reduceMotion) { t = target; render(t); playing = null; return; }
+  const duration = target > t ? 6200 : 3000;
+  const from = t, start = performance.now(), span = Math.abs(target - from) || 1;
+  function step(now) {
+    if (playing !== target) return;
+    const k = Math.min((now - start) / (duration * span), 1);
+    t = lerp(from, target, k);
+    render(t);
+    if (k < 1) requestAnimationFrame(step); else playing = null;
+  }
+  requestAnimationFrame(step);
+}
+
+const typing = () => document.activeElement && document.activeElement.tagName === "INPUT";
+addEventListener("wheel", e => { if (e.deltaY > 6) playTo(1); else if (e.deltaY < -6 && !typing()) playTo(0); }, { passive: true });
+let touchY = null;
+addEventListener("touchstart", e => { touchY = e.touches[0].clientY; }, { passive: true });
+addEventListener("touchmove", e => {
+  if (touchY === null) return;
+  const dy = touchY - e.touches[0].clientY;
+  if (dy > 30) { playTo(1); touchY = null; } else if (dy < -30 && !typing()) { playTo(0); touchY = null; }
+}, { passive: true });
+addEventListener("keydown", e => {
+  if (typing()) return;
+  if (["ArrowDown", "PageDown", " "].includes(e.key)) { e.preventDefault(); playTo(1); }
+  if (["ArrowUp", "PageUp"].includes(e.key)) { e.preventDefault(); playTo(0); }
+});
+hint.addEventListener("click", () => playTo(1));
+
+/* ================= 8. Start ================= */
+function rebuild() { buildMap(); render(t); }
+Promise.all([document.fonts.load('16px "IM Fell English"'), document.fonts.load('italic 16px "IM Fell English"')]).catch(() => {}).then(rebuild);
+// Phones change height when the address bar or keyboard appears; only rebuild for real size changes
+let rt, lastW = innerWidth, lastH = innerHeight;
+addEventListener("resize", () => {
+  if (innerWidth === lastW && (typing() || Math.abs(innerHeight - lastH) < 160)) return;
+  lastW = innerWidth; lastH = innerHeight;
+  clearTimeout(rt); rt = setTimeout(rebuild, 150);
+});
+
+const TRIPS = [["Leh", "Tso Moriri"], ["Hyderabad", "Hampi"], ["Lisbon", "Porto"], ["Bergen", "Lofoten"], ["Medellín", "Salento"]];
+const from = $("from"), to = $("to");
+let trip = 0;
+setInterval(() => { if (typing()) return; trip = (trip + 1) % TRIPS.length; [from.placeholder, to.placeholder] = TRIPS[trip]; }, 3500);
+card.addEventListener("submit", e => e.preventDefault());
+</script>
+</body>
+</html>
