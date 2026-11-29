@@ -26,6 +26,12 @@
   /* ---------- Layer 1: two copies of the road video that crossfade, so the loop is invisible ---------- */
   .hero video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity 1.4s linear; }
   .hero video.hidden { opacity: 0; }
+  /* Until a video is really playing, keep it hidden so the phone's play button can never show */
+  .hero.idle video { visibility: hidden; }
+  .still { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: #1d1c22; }
+  .hero video::-webkit-media-controls,
+  .hero video::-webkit-media-controls-start-playback-button,
+  .hero video::-webkit-media-controls-overlay-play-button { display: none !important; -webkit-appearance: none; }
   .dim { position: absolute; inset: 0; pointer-events: none; opacity: 0;
          background: radial-gradient(90% 80% at 50% 50%, rgba(14, 11, 16, 0.55), rgba(10, 8, 12, 0.88)); }
 
@@ -116,6 +122,7 @@
 
   @media (max-width: 760px) {
     .stage3d { perspective: 1000px; }
+    .hint { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
     .intro h1 { font-size: clamp(38px, 11vw, 56px); }
     .intro p { font-size: 15px; max-width: 30ch; margin: 0 auto; }
     .mark { width: 22px; height: 28px; }
@@ -134,9 +141,10 @@
 </head>
 <body>
 
-<section class="hero">
-  <video id="vidA" src="assets/hero/drive.mp4" muted playsinline autoplay preload="auto" aria-hidden="true"></video>
-  <video id="vidB" class="hidden" src="assets/hero/drive.mp4" muted playsinline preload="auto" aria-hidden="true"></video>
+<section class="hero idle" id="hero">
+  <canvas class="still" id="still" aria-hidden="true"></canvas>
+  <video id="vidA" src="assets/hero/drive.mp4#t=0.001" muted playsinline autoplay preload="auto" aria-hidden="true"></video>
+  <video id="vidB" class="hidden" src="assets/hero/drive.mp4#t=0.001" muted playsinline preload="auto" aria-hidden="true"></video>
   <div class="dim" id="dim"></div>
 
   <nav class="nav"><a class="logo" href="/" aria-label="Waybite home"><span class="mark" aria-hidden="true"><svg viewBox="0 0 32 40" xmlns="http://www.w3.org/2000/svg"><path d="M16 1C8.3 1 2 7.3 2 15c0 10.2 14 24 14 24s14-13.8 14-24C30 7.3 23.7 1 16 1z" fill="#f2a541"/><circle cx="16" cy="15" r="9.5" fill="#fbf3e2"/><path d="M9.5 21.5c4-2.6 2.4-6.2 6-8.2 2.6-1.4 4.6-1.6 6.6-4.3" fill="none" stroke="#3b2414" stroke-width="2.6" stroke-linecap="round"/><path d="M9.5 21.5c4-2.6 2.4-6.2 6-8.2 2.6-1.4 4.6-1.6 6.6-4.3" fill="none" stroke="#fbf3e2" stroke-width="0.8" stroke-dasharray="1.6 1.6" stroke-linecap="round"/><circle cx="22.4" cy="8.8" r="2.2" fill="#a8361e"/></svg></span>Waybite</a></nav>
@@ -185,9 +193,33 @@ const dim = $("dim"), intro = $("intro"), hint = $("hint"), wrap = $("mapwrap"),
 
 /* ================= 2. Seamless video loop: two copies crossfade before the end ================= */
 const vids = [$("vidA"), $("vidB")];
+const heroEl = $("hero");
+vids.forEach(v => v.addEventListener("playing", () => heroEl.classList.remove("idle"), { once: true }));
+
+// While the video is blocked, paint its own first frame onto a canvas (same picture, no play button)
+const still = $("still");
+function paintStill() {
+  const v = vids[0];
+  if (!heroEl.classList.contains("idle") || v.readyState < 2 || !v.videoWidth) return;
+  const dpr = Math.min(devicePixelRatio || 1, 2), W = innerWidth, H = innerHeight;
+  still.width = W * dpr; still.height = H * dpr;
+  const ctx = still.getContext("2d");
+  const scale = Math.max(W / v.videoWidth, H / v.videoHeight);   // same "cover" fit as the video
+  const dw = v.videoWidth * scale, dh = v.videoHeight * scale;
+  try { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.drawImage(v, (W - dw) / 2, (H - dh) / 2, dw, dh); } catch (e) {}
+}
+vids[0].addEventListener("loadeddata", paintStill);
+vids[0].addEventListener("seeked", paintStill);
+addEventListener("resize", paintStill);
+paintStill();
 let active = 0;
 const FADE = 1.4;
-vids[0].play().catch(() => {});
+vids.forEach(v => { v.muted = true; v.defaultMuted = true; v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); });
+function startVideo() { vids[active].play().catch(() => {}); }
+vids[0].play().catch(() => {
+  // Autoplay was blocked: the first frame stays on screen, and the video starts on the first interaction
+  ["touchstart", "click", "wheel", "keydown"].forEach(ev => addEventListener(ev, startVideo, { once: true, passive: true }));
+});
 vids.forEach((v, i) => v.addEventListener("timeupdate", () => {
   if (i !== active || !v.duration) return;
   if (v.currentTime > v.duration - FADE - 0.1) {
